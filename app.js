@@ -361,8 +361,10 @@ async function micPause() {
   S.micPaused = true;
   try { S.src.disconnect(); } catch (e) {}
   S.stream.getTracks().forEach((t) => t.stop());
+  // La voz también usa el micrófono: si sigue escuchando, el iPhone manda el sonido a la oreja.
+  if (V.on && V.rec) { V.held = true; try { V.rec.abort(); } catch (e) {} renderVoice(); }
   setSession('playback');
-  log('Micrófono en pausa mientras suena el loop');
+  log('Micrófono en pausa mientras suena el loop' + (V.held ? ' (voz en pausa)' : '') + ' · sesión: ' + (navigator.audioSession ? navigator.audioSession.type : 'n/d'));
 }
 async function micResume() {
   if (!S.micPaused || S.playing || !S.ctx) return;
@@ -371,7 +373,8 @@ async function micResume() {
     S.src = S.ctx.createMediaStreamSource(S.stream);
     S.src.connect(S.node);
     S.micPaused = false;
-    log('Micrófono grabando de nuevo');
+    if (V.held) { V.held = false; setTimeout(() => { if (V.on) { try { V.session++; V.rec.start(); } catch (e) {} } renderVoice(); }, 200); }
+    log('Micrófono grabando de nuevo · sesión: ' + (navigator.audioSession ? navigator.audioSession.type : 'n/d'));
   } catch (e) { toast('No pude volver a abrir el micrófono: ' + e.message, 'warn'); }
 }
 async function testTone() {
@@ -518,7 +521,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.10');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.11');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -604,7 +607,7 @@ function tap() {
 
 // ---------- Voz ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const V = { rec: null, on: false, fired: new Set(), first: new Map(), lastCmd: 0 };
+const V = { rec: null, on: false, held: false, fired: new Set(), first: new Map(), lastCmd: 0 };
 const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, diez: 10, doce: 12, dieciseis: 16 };
 function norm(t) { return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function parseVoice(raw) {
@@ -655,17 +658,17 @@ function voiceStart() {
   r.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { V.on = false; toast('Permiso de voz denegado.', 'warn'); renderVoice(); }
   };
-  r.onend = () => { if (V.on) setTimeout(() => { try { V.session++; r.start(); } catch (e) {} }, 150); else renderVoice(); };
+  r.onend = () => { if (V.on && !V.held) setTimeout(() => { try { V.session++; r.start(); } catch (e) {} }, 150); else renderVoice(); };
   V.session = 1; V.fired.clear(); V.first.clear();
   try { r.start(); } catch (e) {}
   V.rec = r;
   renderVoice();
 }
-function voiceStop() { V.on = false; try { V.rec && V.rec.stop(); } catch (e) {} renderVoice(); }
+function voiceStop() { V.on = false; V.held = false; try { V.rec && V.rec.stop(); } catch (e) {} renderVoice(); }
 function renderVoice() {
   $('#voicebtn').textContent = V.on ? 'Apagar voz' : 'Activar voz';
   $('#voicebtn').classList.toggle('on', V.on);
-  $('#voicestate').textContent = !SR ? 'No disponible en este navegador' : V.on ? 'Escuchando' + (S.wake ? ' (decí “looper…” antes)' : '') : 'Apagada';
+  $('#voicestate').textContent = !SR ? 'No disponible en este navegador' : V.on && V.held ? 'En pausa mientras suena el loop (usá el pedal o la pantalla para parar)' : V.on ? 'Escuchando' + (S.wake ? ' (decí “looper…” antes)' : '') : 'Apagada';
 }
 
 // ---------- Pedal Spark Control X (Bluetooth) ----------
@@ -773,7 +776,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.10',
+    'Versión: 0.11',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -926,7 +929,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.10').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.11').catch(() => {});
 }
 initUI();
 
