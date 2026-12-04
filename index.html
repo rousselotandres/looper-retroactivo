@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Looper retroactivo</title>
+<meta name="theme-color" content="#16130f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Looper">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* VOICE everyday, para usar tocando
+   IDEA un pedal de efectos: carcasa oscura, cinta que corre, pisadores grandes
+   PICTURE la cinta: los últimos 30 s dibujados, con el loop marcado encima
+   COLOUR fondo carbón #16130f, tinta crema #f3ecdf, naranja señal #ff6a1a, verde LED #5be37d
+   TYPE sistema (SF/Roboto) en pesos fuertes, cifras tabulares
+   LAYOUT una columna de celular; en pantalla ancha cinta+loop a la izquierda, controles a la derecha */
+:root{--bg:#16130f;--panel:#211d18;--edge:#3a332b;--ink:#f3ecdf;--dim:#b3a998;--acc:#ff6a1a;--led:#5be37d;--warn:#ffcf4a;--wave:#e9dcc6;--grid:#ff6a1a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;padding-bottom:env(safe-area-inset-bottom,0px)}
+.wrap{max-width:1100px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) max(4vw,16px,env(safe-area-inset-right,0px)) 32px max(4vw,16px,env(safe-area-inset-left,0px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(26px,6vw,36px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+.status{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}
+.dot{width:12px;height:12px;border-radius:50%;background:#55493c;box-shadow:inset 0 -2px 0 rgba(0,0,0,.3)}
+.rec .dot{background:#ff3b2f;box-shadow:0 0 10px #ff3b2f}
+.grid{display:grid;gap:14px;margin-top:14px}
+@media(min-width:860px){.grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:14px}
+.tape{position:relative;height:150px;border-radius:10px;background:#0f0d0a;border:1px solid var(--edge);overflow:hidden}
+.tape canvas{position:absolute;inset:0;width:100%;height:100%}
+.tape .lbl{position:absolute;left:10px;top:8px;font-size:13px;color:var(--dim)}
+.tape .now{position:absolute;right:10px;top:8px;font-size:13px;color:var(--dim)}
+.meter{height:6px;background:#0f0d0a;border-radius:3px;margin-top:10px;overflow:hidden}
+#meter{height:100%;width:0;background:var(--led);transition:width .05s linear}
+#meter.clip{background:#ff3b2f}
+#looppanel{margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+#looppanel.flash{animation:fl .5s ease-out}
+@keyframes fl{from{box-shadow:0 0 0 3px var(--acc)}to{box-shadow:0 0 0 0 transparent}}
+#loopname{font-weight:700;font-size:18px}
+#loopmeta{color:var(--dim);font-size:14px;grid-column:1}
+.ph{grid-column:1/-1;height:4px;background:#0f0d0a;border-radius:2px;overflow:hidden}
+#playhead{height:100%;width:0;background:var(--acc)}
+.playing #loopname::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--led);margin-right:8px;box-shadow:0 0 8px var(--led)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--edge);background:#2b2620;border-radius:12px;padding:12px 14px;min-height:48px;font-weight:650;touch-action:manipulation}
+button:active,button.hit{transform:translateY(1px);background:#3a332b}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.big{display:block;width:100%;min-height:96px;font-size:26px;font-weight:800;border-radius:18px;background:var(--acc);border-color:#ff8b4d;color:#1a0d04;box-shadow:inset 0 -5px 0 rgba(0,0,0,.25)}
+.big:active{background:#ff8b4d}
+.pads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.pads button{min-height:64px;font-size:17px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tempo{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#bpm{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;min-width:2.2ch}
+.sub{color:var(--dim);font-size:14px}
+h2{font-size:15px;margin:0 0 10px;color:var(--dim);font-weight:650}
+select,input[type=number]{background:#0f0d0a;border:1px solid var(--edge);border-radius:10px;padding:10px;font-size:16px;min-height:44px;max-width:100%}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.on{background:var(--led);color:#06210f;border-color:var(--led)}
+#pedalmap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.pbtn{display:grid;gap:4px;background:#0f0d0a;border:1px solid var(--edge);border-radius:12px;padding:8px}
+.pbtn b{font-size:15px}
+.pbtn select{font-size:14px;padding:6px;min-height:36px}
+.pbtn.hit{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+@media(max-width:520px){#pedalmap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:650;padding:6px 0}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:10px}
+#diag{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);margin:8px 0;overflow-wrap:anywhere}
+#log{list-style:none;padding:0;margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);max-height:220px;overflow:auto}
+#ideas{padding-left:18px;margin:6px 0 0}
+#ideas a{color:var(--acc)}
+#heard{font-style:italic;color:var(--ink);min-height:1.4em}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translate(-50%,20px);background:#f3ecdf;color:#16130f;padding:12px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;max-width:min(92vw,520px);z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.warn{background:var(--warn)}
+#intro{margin-top:14px}
+#intro ol{margin:8px 0 14px;padding-left:20px;color:var(--dim)}
+.rec #intro{display:none}
+body:not(.rec) .needrec{opacity:.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Looper retroactivo</h1>
+    <div class="status"><span class="dot"></span><span id="memtime">Sin grabar</span></div>
+  </header>
+
+  <section id="intro" class="panel">
+    <ol>
+      <li>Conectá el Spark Mini al celu por USB-C (o usá el micrófono del celu).</li>
+      <li>Tocá <b>Empezar a grabar</b>: desde ahí graba todo, siempre.</li>
+      <li>Cuando salga algo bueno, pedí <b>Repetí eso</b> con el botón, la voz o el pedal.</li>
+    </ol>
+    <button id="startbtn" class="big">Empezar a grabar</button>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="panel needrec">
+        <div class="tape"><canvas id="wave"></canvas><span class="lbl">últimos 30 s</span><span class="now">ahora</span></div>
+        <div class="meter"><div id="meter"></div></div>
+        <div id="looppanel">
+          <div id="loopname">Sin loop todavía</div>
+          <button id="toggle" disabled>Seguí</button>
+          <div id="loopmeta"></div>
+          <div class="ph"><div id="playhead"></div></div>
+        </div>
+      </section>
+
+      <section class="panel needrec" style="margin-top:14px">
+        <button class="big" data-cmd="phrase">Repetí eso</button>
+        <div class="pads">
+          <button data-cmd="prev">La anterior</button>
+          <button data-cmd="bars4">Últimos 4 compases</button>
+          <button data-cmd="bars2">Últimos 2 compases</button>
+          <button data-cmd="bars8">Últimos 8 compases</button>
+          <button data-cmd="secs8">Últimos 8 segundos</button>
+          <button data-cmd="undo">Deshacé</button>
+          <button data-cmd="stop">Pará</button>
+          <button data-cmd="save">Guardalo</button>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel">
+        <h2>Tempo</h2>
+        <div class="tempo">
+          <span id="bpm">–</span>
+          <div><div>BPM</div><div class="sub" id="bpmsrc"></div></div>
+          <button id="tap">TAP</button>
+          <button id="bpmclear" hidden>Volver a automático</button>
+          <label class="f">Tiempos por compás
+            <select id="bpb"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option></select>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel" style="margin-top:14px">
+        <h2>Voz</h2>
+        <div class="row"><button id="voicebtn">Activar voz</button><span class="sub" id="voicestate"></span></div>
+        <p id="heard" class="sub"></p>
+        <p class="sub" style="margin:0">Decí: “repetí eso”, “la anterior”, “últimos cuatro compases”, “pará”, “seguí”, “deshacé”, “guardalo”.</p>
+      </section>
+
+      <section class="panel" style="margin-top:14px">
+        <h2>Pedal Spark Control X</h2>
+        <div class="row"><button id="pedalbtn">Conectar pedal</button><span class="sub" id="pedalstate">Sin conectar</span></div>
+        <div id="pedalmap"></div>
+        <p class="sub" style="margin:10px 0 0">Mientras lo use esta app, el pedal no cambia presets del Spark. Un pedal Bluetooth tipo teclado también sirve (flechas o espacio).</p>
+      </section>
+
+      <section class="panel" id="ideasbox" style="margin-top:14px" hidden>
+        <h2>Ideas guardadas en esta sesión</h2>
+        <ul id="ideas"></ul>
+      </section>
+    </div>
+  </div>
+
+  <details>
+    <summary>Ajustes</summary>
+    <div class="settings">
+      <label class="f">Entrada de audio<select id="device"><option>Se lista al empezar</option></select></label>
+      <label class="f">Canal<select id="channel"><option value="mix">Mezcla L+R</option><option value="L">Solo izquierdo</option><option value="R">Solo derecho</option></select></label>
+      <label class="f">Memoria (minutos)<select id="minutes"><option>1</option><option>3</option><option>5</option><option>10</option></select></label>
+      <label class="f">Fundido en el corte (ms)<select id="xf"><option>5</option><option>10</option><option>20</option><option>40</option></select></label>
+      <label class="chk"><input type="checkbox" id="snap"> “Repetí eso” ajusta a compases enteros</label>
+      <label class="chk"><input type="checkbox" id="wakeword"> Pedir “looper” antes de cada comando de voz</label>
+    </div>
+    <p><button id="savebuf">Guardar toda la memoria como WAV</button></p>
+  </details>
+
+  <details>
+    <summary>Diagnóstico y registro</summary>
+    <div id="diag">Empezá a grabar para ver los datos de la entrada.</div>
+    <ul id="log"></ul>
+  </details>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
