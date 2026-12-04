@@ -34,6 +34,7 @@ const S = {
 };
 
 const COMMANDS = {
+  smart: 'Loop sí/no',
   phrase: 'Repetí eso',
   prev: 'La anterior',
   bars2: 'Últimos 2 compases',
@@ -47,8 +48,10 @@ const COMMANDS = {
   clear: 'Borrá todo',
 };
 const PEDAL_BUTTONS = [['I', 0x01], ['II', 0x02], ['A', 0x04], ['III', 0x08], ['IV', 0x10], ['B', 0x20]];
-const DEFAULT_MAP = { I: 'phrase', II: 'bars4', A: 'stop', III: 'prev', IV: 'undo', B: 'save' };
-S.pedalMap = Object.assign({}, DEFAULT_MAP, store.get('pedalMap', {}));
+const DEFAULT_MAP = { I: 'smart', II: 'bars4', A: 'stop', III: 'prev', IV: 'undo', B: 'save' };
+S.pedalMap = Object.assign({}, DEFAULT_MAP, store.get('pedalMap2', {}));
+const DEFAULT_KEYS = { ArrowRight: 'smart', PageDown: 'smart', ' ': 'smart', Enter: 'smart', ArrowLeft: 'prev', PageUp: 'prev', ArrowUp: 'undo', ArrowDown: 'stop' };
+S.keyMap = store.get('keyMap', null) || Object.assign({}, DEFAULT_KEYS);
 
 // ---------- UI helpers ----------
 function toast(msg, kind) {
@@ -401,6 +404,10 @@ function run(cmd, src) {
     case 'stop': stopPlayer(); log(src + ' · Pará'); return;
     case 'play': if (S.loop) playLoop(S.loop); log(src + ' · Seguí'); return;
     case 'toggle': S.playing ? stopPlayer() : S.loop && playLoop(S.loop); return;
+    case 'smart':
+      if (S.playing) { stopPlayer(); log(src + ' · Pará'); return; }
+      sel = selPhrase(0, src); if (!sel) toast('No escuché nada para repetir.', 'warn');
+      break;
     case 'undo':
       if (!S.history.length) { toast('No hay un loop anterior.', 'warn'); return; }
       S.loop = S.history.pop(); playLoop(S.loop); log(src + ' · Deshacé → ' + S.loop.label); drawWave(true); return;
@@ -496,7 +503,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.6');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.7');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -683,12 +690,44 @@ function pedalPress(name) {
 function setPedal(t) { $('#pedalstate').textContent = t; }
 
 // Pedales tipo teclado / pasapáginas Bluetooth
+const keyName = (k) => ({ ' ': 'Espacio', ArrowRight: 'Flecha →', ArrowLeft: 'Flecha ←', ArrowUp: 'Flecha ↑', ArrowDown: 'Flecha ↓', Enter: 'Enter', PageUp: 'Página arriba', PageDown: 'Página abajo' }[k] || k);
+let learning = false;
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input, select, textarea')) return;
+  if (e.repeat) { e.preventDefault(); return; }
   const k = e.key;
-  const map = { '1': 'I', '2': 'II', '3': 'III', '4': 'IV', '5': 'A', '6': 'B', ArrowRight: 'I', PageDown: 'I', ' ': 'I', ArrowLeft: 'II', PageUp: 'II', ArrowDown: 'A', ArrowUp: 'IV' };
-  if (map[k]) { e.preventDefault(); pedalPress(map[k]); }
+  $('#lastkey').textContent = keyName(k);
+  if (learning) {
+    e.preventDefault();
+    learning = false;
+    if (!S.keyMap[k]) S.keyMap[k] = 'smart';
+    store.set('keyMap', S.keyMap);
+    renderKeys();
+    $('#learn').textContent = 'Agregar un pedal';
+    toast('Pedal agregado: ' + keyName(k));
+    return;
+  }
+  const cmd = S.keyMap[k];
+  if (cmd) { e.preventDefault(); run(cmd, 'pedal (' + keyName(k) + ')'); }
 });
+function renderKeys() {
+  const box = $('#keymap');
+  box.innerHTML = '';
+  for (const [k, cmd] of Object.entries(S.keyMap)) {
+    const row = document.createElement('div');
+    row.className = 'krow';
+    const b = document.createElement('b'); b.textContent = keyName(k);
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', 'Acción para ' + keyName(k));
+    for (const [id, txt] of Object.entries(COMMANDS)) { const o = document.createElement('option'); o.value = id; o.textContent = txt; sel.append(o); }
+    sel.value = cmd;
+    sel.onchange = () => { S.keyMap[k] = sel.value; store.set('keyMap', S.keyMap); };
+    const del = document.createElement('button'); del.textContent = 'Quitar';
+    del.onclick = () => { delete S.keyMap[k]; store.set('keyMap', S.keyMap); renderKeys(); };
+    row.append(b, sel, del);
+    box.append(row);
+  }
+}
 
 // ---------- Render ----------
 function renderTempo() {
@@ -711,7 +750,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.6',
+    'Versión: 0.7',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -831,6 +870,9 @@ function initUI() {
   }));
   renderOut();
   $('#testtone').onclick = testTone;
+  renderKeys();
+  $('#learn').onclick = () => { learning = true; $('#learn').textContent = 'Pisá el pedal ahora…'; $('#learn').blur(); };
+  $('#keyreset').onclick = () => { S.keyMap = Object.assign({}, DEFAULT_KEYS); store.set('keyMap', S.keyMap); renderKeys(); };
   const aec = $('#aec'); aec.checked = S.aec;
   aec.onchange = () => { S.aec = aec.checked; store.set('aec', S.aec); restartInput(); };
   const xf = $('#xf'); xf.value = S.xfMs;
@@ -849,11 +891,11 @@ function initUI() {
       const o = document.createElement('option'); o.value = id; o.textContent = txt; s.append(o);
     }
     s.value = S.pedalMap[name];
-    s.onchange = () => { S.pedalMap[name] = s.value; store.set('pedalMap', S.pedalMap); };
+    s.onchange = () => { S.pedalMap[name] = s.value; store.set('pedalMap2', S.pedalMap); };
     lab.append(b, s);
     pm.append(lab);
   }
-  if (!navigator.bluetooth) setPedal('En iPhone: abrí esta página en la app Bluefy para conectar el Control X. Los pedales tipo teclado funcionan siempre.');
+  if (!navigator.bluetooth) setPedal('Este navegador no permite Bluetooth.');
   renderVoice(); renderTempo(); renderLoop();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     $('#startbtn').disabled = true;
@@ -861,7 +903,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.6').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.7').catch(() => {});
 }
 initUI();
 

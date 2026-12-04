@@ -75,6 +75,9 @@ details{margin-top:14px}
 .sound{margin-top:14px}
 .test{background:var(--led);color:#06210f;border-color:var(--led);font-size:17px}
 .pads .wide{grid-column:1/-1;background:transparent;color:var(--dim)}
+.krow{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}
+.krow button{min-height:40px;padding:6px 10px;font-weight:500}
+#lastkey{color:var(--acc)}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .seg button.sel{background:var(--acc);color:#1a0d04;border-color:var(--acc)}
 summary{cursor:pointer;font-weight:650;padding:6px 0}
@@ -96,7 +99,7 @@ body:not(.rec) .needrec{opacity:.5}
 <body>
 <div class="wrap">
   <header>
-    <h1>Looper retroactivo <small id="ver" style="font-size:14px;font-weight:600;color:var(--acc);letter-spacing:0">v0.6</small></h1>
+    <h1>Looper retroactivo <small id="ver" style="font-size:14px;font-weight:600;color:var(--acc);letter-spacing:0">v0.7</small></h1>
     <div class="status"><span class="dot"></span><span id="memtime">Sin grabar</span></div>
   </header>
 
@@ -171,10 +174,20 @@ body:not(.rec) .needrec{opacity:.5}
       </section>
 
       <section class="panel" style="margin-top:14px">
+        <h2>Footswitch</h2>
+        <p class="sub" style="margin:0 0 10px">Con un pisada: si no hay loop, repite lo último que tocaste; si hay loop sonando, lo para.</p>
+        <div class="row"><span class="sub">Última tecla que llegó:</span> <b id="lastkey">ninguna</b></div>
+        <div id="keymap"></div>
+        <div class="row" style="margin-top:10px"><button id="learn">Agregar un pedal</button><button id="keyreset">Volver a lo normal</button></div>
+        <p class="sub" style="margin:10px 0 0">Sirve cualquier pedal Bluetooth que funcione como teclado o pasapáginas.</p>
+      </section>
+
+      <section class="panel" style="margin-top:14px">
         <h2>Pedal Spark Control X</h2>
+        <p class="sub" style="margin:0 0 10px">En iPhone solo se conecta si abrís esta página con la app gratis Bluefy.</p>
         <div class="row"><button id="pedalbtn">Conectar pedal</button><span class="sub" id="pedalstate">Sin conectar</span></div>
         <div id="pedalmap"></div>
-        <p class="sub" style="margin:10px 0 0">Mientras lo use esta app, el pedal no cambia presets del Spark. Un pedal Bluetooth tipo teclado también sirve (flechas o espacio).</p>
+        <p class="sub" style="margin:10px 0 0">Mientras lo use esta app, el pedal no cambia presets del Spark. </p>
       </section>
 
       <section class="panel" id="ideasbox" style="margin-top:14px" hidden>
@@ -205,6 +218,6 @@ body:not(.rec) .needrec{opacity:.5}
   </details>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=0.6"></script>
+<script src="app.js?v=0.7"></script>
 </body>
 </html>
