@@ -220,12 +220,17 @@ const gridNearest = (t, x) => t.phase + Math.round((x - t.phase) / t.period) * t
 // ---------- Selección de fragmentos ----------
 function refEnd(src) {
   // Con comando de voz, terminamos donde empezaste a hablar (así no entra tu voz si usás el mic del celu)
-  if (src === 'voz' && S.speechStartAbs && S.written - S.speechStartAbs < 8 * S.sr) return S.speechStartAbs;
+  if (src === 'voz' && S.voiceEnd && S.written - S.voiceEnd < 12 * S.sr) return S.voiceEnd;
   return S.written;
 }
 function selPhrase(back, src) {
   const end = refEnd(src);
-  if (!back || !S.phraseRef) { S.phraseRef = regions(end, 90); S.phraseBack = 0; }
+  if (!back || !S.phraseRef) {
+    S.phraseRef = regions(end, 90); S.phraseBack = 0;
+    // Con voz: si lo último es un sonido corto pegado al comando, es el comienzo de tu voz, no música
+    const last = S.phraseRef[S.phraseRef.length - 1];
+    if (src === 'voz' && last && last.e - last.s < 1.6 * S.sr && end - last.e < 0.4 * S.sr) S.phraseRef.pop();
+  }
   const regs = S.phraseRef;
   const idx = regs.length - 1 - S.phraseBack;
   if (idx < 0) return null;
@@ -503,7 +508,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.8');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.9');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -589,7 +594,7 @@ function tap() {
 
 // ---------- Voz ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const V = { rec: null, on: false, fired: new Set() };
+const V = { rec: null, on: false, fired: new Set(), first: new Map(), lastCmd: 0 };
 const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, diez: 10, doce: 12, dieciseis: 16 };
 function norm(t) { return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function parseVoice(raw) {
@@ -615,16 +620,24 @@ function voiceStart() {
   V.on = true;
   const r = new SR();
   r.lang = 'es-AR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-  r.onspeechstart = () => { if (S.ctx) S.speechStartAbs = S.written - 0.35 * S.sr; };
+
   r.onresult = (ev) => {
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i], txt = res[0].transcript;
       $('#heard').textContent = '“' + txt.trim() + '”';
       const key = V.session + ':' + i;
+      if (!V.first.has(key) && S.ctx) V.first.set(key, S.written);
       if (V.fired.has(key)) continue;
       const cmd = parseVoice(txt);
       if (cmd && (res.isFinal || res[0].confidence === 0 || res[0].confidence > 0.5 || txt.length > 4)) {
         V.fired.add(key);
+        const now = performance.now();
+        if (now - V.lastCmd < 2000) continue;
+        // Mientras suena un loop, el iPhone también escucha el Spark: no volver a capturar por voz
+        if (S.playing && /^(phrase|bars|secs|smart)/.test(cmd)) { log('voz · ignorado mientras suena el loop: ' + txt.trim()); continue; }
+        V.lastCmd = now;
+        // Tu voz empezó un poco antes de que el reconocedor la escuchara: cortamos antes
+        if (S.ctx) S.voiceEnd = Math.max(oldest(), (V.first.get(key) || S.written) - 1.2 * S.sr);
         run(cmd, 'voz');
       }
     }
@@ -633,7 +646,7 @@ function voiceStart() {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { V.on = false; toast('Permiso de voz denegado.', 'warn'); renderVoice(); }
   };
   r.onend = () => { if (V.on) setTimeout(() => { try { V.session++; r.start(); } catch (e) {} }, 150); else renderVoice(); };
-  V.session = 1; V.fired.clear();
+  V.session = 1; V.fired.clear(); V.first.clear();
   try { r.start(); } catch (e) {}
   V.rec = r;
   renderVoice();
@@ -750,7 +763,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.8',
+    'Versión: 0.9',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -903,7 +916,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.8').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.9').catch(() => {});
 }
 initUI();
 
