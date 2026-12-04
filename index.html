@@ -72,6 +72,10 @@ label.f{display:grid;gap:4px;font-size:14px;color:var(--dim)}
 .pbtn.hit{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 @media(max-width:520px){#pedalmap{grid-template-columns:repeat(2,minmax(0,1fr))}}
 details{margin-top:14px}
+.sound{margin-top:14px}
+.test{background:var(--led);color:#06210f;border-color:var(--led);font-size:17px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.seg button.sel{background:var(--acc);color:#1a0d04;border-color:var(--acc)}
 summary{cursor:pointer;font-weight:650;padding:6px 0}
 .settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:10px}
 #diag{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);margin:8px 0;overflow-wrap:anywhere}
@@ -91,9 +95,19 @@ body:not(.rec) .needrec{opacity:.5}
 <body>
 <div class="wrap">
   <header>
-    <h1>Looper retroactivo <small id="ver" style="font-size:14px;font-weight:600;color:var(--acc);letter-spacing:0">v0.4</small></h1>
+    <h1>Looper retroactivo <small id="ver" style="font-size:14px;font-weight:600;color:var(--acc);letter-spacing:0">v0.5</small></h1>
     <div class="status"><span class="dot"></span><span id="memtime">Sin grabar</span></div>
   </header>
+
+  <section class="panel sound">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">¿Por dónde sale el loop?</h2><button id="testtone" class="test">Probar sonido</button></div>
+    <div class="seg" id="outmode">
+      <button data-mode="pausemic">Modo A</button>
+      <button data-mode="element">Modo B</button>
+      <button data-mode="direct">Modo C</button>
+    </div>
+    <p class="sub" id="outhelp" style="margin:8px 0 0"></p>
+  </section>
 
   <section id="intro" class="panel">
     <ol>
@@ -129,7 +143,7 @@ body:not(.rec) .needrec{opacity:.5}
           <button data-cmd="stop">Pará</button>
           <button data-cmd="save">Guardalo</button>
         </div>
-        <p class="row" style="margin:10px 0 0"><button id="testtone2">Probar sonido</button><span class="sub">¿Sale por el Spark?</span></p>
+
       </section>
     </div>
 
@@ -173,15 +187,13 @@ body:not(.rec) .needrec{opacity:.5}
     <div class="settings">
       <label class="f">Entrada de audio<select id="device"><option>Se lista al empezar</option></select></label>
       <label class="f">Canal<select id="channel"><option value="mix">Mezcla L+R</option><option value="L">Solo izquierdo</option><option value="R">Solo derecho</option></select></label>
-      <label class="f">Salida del loop<select id="outmode"><option value="element">Normal (altavoz o Bluetooth)</option><option value="direct">Alternativa</option><option value="pausemic">Pausar el micrófono mientras suena el loop</option></select></label>
       <label class="f">Memoria (minutos)<select id="minutes"><option>1</option><option>3</option><option>5</option><option>10</option></select></label>
       <label class="f">Fundido en el corte (ms)<select id="xf"><option>5</option><option>10</option><option>20</option><option>40</option></select></label>
       <label class="chk"><input type="checkbox" id="snap"> “Repetí eso” ajusta a compases enteros</label>
       <label class="chk"><input type="checkbox" id="aec"> Que el micrófono no grabe el loop que está sonando (prueba)</label>
       <label class="chk"><input type="checkbox" id="wakeword"> Pedir “looper” antes de cada comando de voz</label>
     </div>
-    <p class="row"><button id="testtone">Probar sonido</button><span class="sub">Si suena por el parlante de la oreja, probá otra “Salida del loop”.</span></p>
-    <p><button id="savebuf">Guardar toda la memoria como WAV</button></p>
+        <p><button id="savebuf">Guardar toda la memoria como WAV</button></p>
   </details>
 
   <details>
@@ -191,6 +203,6 @@ body:not(.rec) .needrec{opacity:.5}
   </details>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=0.4"></script>
+<script src="app.js?v=0.5"></script>
 </body>
 </html>

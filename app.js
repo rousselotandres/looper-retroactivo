@@ -23,7 +23,7 @@ const S = {
   xfMs: store.get('xfMs', 10),
   wake: store.get('wake', false),
   aec: store.get('aec', false),
-  outMode: store.get('outMode', 'element'),
+  outMode: store.get('outMode2', 'pausemic'),
   micPaused: false,
   bpmManual: null, taps: [],
   tempo: null,
@@ -366,8 +366,9 @@ async function micResume() {
     log('Micrófono grabando de nuevo');
   } catch (e) { toast('No pude volver a abrir el micrófono: ' + e.message, 'warn'); }
 }
-function testTone() {
-  if (!S.ctx) { toast('Primero tocá "Empezar a grabar".', 'warn'); return; }
+async function testTone() {
+  if (!S.ctx) await start();
+  if (!S.ctx) return;
   if (S.audioEl && S.audioEl.paused) S.audioEl.play().catch(() => {});
   if (S.outMode === 'pausemic') micPause();
   const t = S.ctx.currentTime, o = S.ctx.createOscillator(), g = S.ctx.createGain();
@@ -485,7 +486,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.4');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.5');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -699,7 +700,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.4',
+    'Versión: 0.5',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -803,10 +804,22 @@ function initUI() {
   snap.onchange = () => { S.snap = snap.checked; store.set('snap', S.snap); };
   const wake = $('#wakeword'); wake.checked = S.wake;
   wake.onchange = () => { S.wake = wake.checked; store.set('wake', S.wake); renderVoice(); };
-  const om = $('#outmode'); om.value = S.outMode;
-  om.onchange = () => { S.outMode = om.value; store.set('outMode', S.outMode); restartInput(); };
+  const HELP = {
+    pausemic: 'Modo A: mientras suena el loop, el micrófono descansa. Es el que más chances tiene de sonar por el Spark.',
+    element: 'Modo B: el micrófono sigue grabando mientras suena el loop.',
+    direct: 'Modo C: otra forma de sacar el sonido, también grabando siempre.',
+  };
+  const renderOut = () => {
+    document.querySelectorAll('#outmode button').forEach((b) => b.classList.toggle('sel', b.dataset.mode === S.outMode));
+    $('#outhelp').textContent = HELP[S.outMode] + ' Tocá Probar sonido: si sale por la oreja, probá otro modo.';
+  };
+  document.querySelectorAll('#outmode button').forEach((b) => b.addEventListener('click', () => {
+    if (S.outMode === b.dataset.mode) return;
+    S.outMode = b.dataset.mode; store.set('outMode2', S.outMode); renderOut(); restartInput();
+    log('Salida: ' + b.textContent);
+  }));
+  renderOut();
   $('#testtone').onclick = testTone;
-  $('#testtone2').onclick = testTone;
   const aec = $('#aec'); aec.checked = S.aec;
   aec.onchange = () => { S.aec = aec.checked; store.set('aec', S.aec); restartInput(); };
   const xf = $('#xf'); xf.value = S.xfMs;
@@ -837,7 +850,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.4').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.5').catch(() => {});
 }
 initUI();
 
