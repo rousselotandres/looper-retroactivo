@@ -314,13 +314,19 @@ function playLoop(loop) {
   const ctx = S.ctx, g = ctx.createGain(), src = ctx.createBufferSource();
   src.buffer = loop.buf; src.loop = true;
   src.connect(g).connect(S.out);
-  const t = ctx.currentTime;
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(1, t + 0.008);
-  src.start(t);
-  S.player = src; S.playGain = g; S.playing = true; S.playStart = t;
+  S.player = src; S.playGain = g; S.playing = true; S.playStart = ctx.currentTime + 1e6;
+  g.gain.value = 0;
+  const go = () => {
+    if (S.player !== src) return; // lo pararon antes de arrancar
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1, t + 0.008);
+    src.start(t);
+    S.playStart = t;
+  };
   if (S.audioEl && S.audioEl.paused) S.audioEl.play().catch(() => {});
-  if (S.outMode === 'pausemic') micPause();
+  // Modo A: primero soltamos el micrófono y esperamos que el iPhone pase el sonido al Spark; recién ahí suena.
+  if (S.outMode === 'pausemic') micPause().then(go); else go();
   renderLoop();
 }
 function stopPlayer(quick) {
@@ -356,18 +362,26 @@ function setupOutput() {
     S.out.connect(ctx.destination);
   }
 }
-async function micPause() {
-  if (S.micPaused || !S.stream) return;
+function micPause() {
+  if (S.pausing) return S.pausing;
+  if (S.micPaused || !S.stream) return Promise.resolve();
+  S.pausing = doMicPause().finally(() => { S.pausing = null; });
+  return S.pausing;
+}
+async function doMicPause() {
   S.micPaused = true;
   try { S.src.disconnect(); } catch (e) {}
   S.stream.getTracks().forEach((t) => t.stop());
   // La voz también usa el micrófono: si sigue escuchando, el iPhone manda el sonido a la oreja.
   if (V.on && V.rec) { V.held = true; try { V.rec.abort(); } catch (e) {} renderVoice(); }
   setSession('playback');
+  // reiniciar el motor de audio para que tome la nueva salida (Spark)
+  try { await S.ctx.suspend(); await new Promise((r) => setTimeout(r, 250)); await S.ctx.resume(); } catch (e) {}
   log('Micrófono en pausa mientras suena el loop' + (V.held ? ' (voz en pausa)' : '') + ' · sesión: ' + (navigator.audioSession ? navigator.audioSession.type : 'n/d'));
 }
 async function micResume() {
-  if (!S.micPaused || S.playing || !S.ctx) return;
+  if (S.pausing) await S.pausing;
+  if (!S.micPaused || S.playing || S.toneBusy || !S.ctx) return;
   try {
     S.stream = await openMic(S.constraints);
     S.src = S.ctx.createMediaStreamSource(S.stream);
@@ -381,13 +395,23 @@ async function testTone() {
   if (!S.ctx) await start();
   if (!S.ctx) return;
   if (S.audioEl && S.audioEl.paused) S.audioEl.play().catch(() => {});
-  if (S.outMode === 'pausemic') micPause();
+  if (S.outMode === 'pausemic') { S.toneBusy = true; await micPause(); }
   const t = S.ctx.currentTime, o = S.ctx.createOscillator(), g = S.ctx.createGain();
   o.frequency.value = 440;
+  log('Probar sonido');
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.4, t + 0.02);
   g.gain.setValueAtTime(0.4, t + 0.9); g.gain.linearRampToValueAtTime(0, t + 1);
   o.connect(g).connect(S.out); o.start(t); o.stop(t + 1.05);
-  if (S.outMode === 'pausemic') setTimeout(micResume, 1200);
+  if (S.outMode === 'pausemic') setTimeout(() => { S.toneBusy = false; micResume(); }, 1200);
+}
+async function copyLog() {
+  const txt = $('#diag').textContent + '\n' + [...document.querySelectorAll('#log li')].map((li) => li.textContent).join('\n');
+  try { await navigator.clipboard.writeText(txt); toast('Registro copiado. Pegalo en el chat.'); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = txt; document.body.append(ta); ta.select();
+    try { document.execCommand('copy'); toast('Registro copiado. Pegalo en el chat.'); } catch (e2) { toast('No pude copiar.', 'warn'); }
+    ta.remove();
+  }
 }
 
 // ---------- Comandos ----------
@@ -521,7 +545,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.11');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.12');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -776,7 +800,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.11',
+    'Versión: 0.12',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -896,6 +920,7 @@ function initUI() {
   }));
   renderOut();
   $('#testtone').onclick = testTone;
+  $('#copylog').onclick = copyLog;
   renderKeys();
   $('#learn').onclick = () => { learning = true; $('#learn').textContent = 'Pisá el pedal ahora…'; $('#learn').blur(); };
   $('#keyreset').onclick = () => { S.keyMap = Object.assign({}, DEFAULT_KEYS); store.set('keyMap', S.keyMap); renderKeys(); };
@@ -929,7 +954,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.11').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.12').catch(() => {});
 }
 initUI();
 

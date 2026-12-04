@@ -1,4 +1,4 @@
-const V = 'looper-0.11';
+const V = 'looper-0.12';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 // Siempre busca la versión nueva en la red; la copia guardada solo se usa sin conexión.
