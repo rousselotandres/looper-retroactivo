@@ -23,6 +23,8 @@ const S = {
   xfMs: store.get('xfMs', 10),
   wake: store.get('wake', false),
   aec: store.get('aec', false),
+  outMode: store.get('outMode', 'element'),
+  micPaused: false,
   bpmManual: null, taps: [],
   tempo: null,
   loop: null, history: [], player: null, playGain: null, playing: false,
@@ -308,6 +310,8 @@ function playLoop(loop) {
   g.gain.linearRampToValueAtTime(1, t + 0.008);
   src.start(t);
   S.player = src; S.playGain = g; S.playing = true; S.playStart = t;
+  if (S.audioEl && S.audioEl.paused) S.audioEl.play().catch(() => {});
+  if (S.outMode === 'pausemic') micPause();
   renderLoop();
 }
 function stopPlayer(quick) {
@@ -318,7 +322,60 @@ function stopPlayer(quick) {
   g.gain.linearRampToValueAtTime(0, t + (quick ? 0.01 : 0.03));
   try { src.stop(t + (quick ? 0.012 : 0.035)); } catch (e) {}
   S.player = null; S.playing = false;
+  if (S.outMode === 'pausemic') setTimeout(micResume, 60);
   renderLoop();
+}
+
+// ---------- Salida de sonido ----------
+// En iPhone, con el micrófono abierto, Safari a veces manda el sonido al parlante de la oreja.
+// 'element' saca el audio por un reproductor común, que suele ir al altavoz o al Bluetooth.
+function setupOutput() {
+  const ctx = S.ctx;
+  if (S.outMode === 'element' && ctx.createMediaStreamDestination) {
+    S.mdest = ctx.createMediaStreamDestination();
+    S.out.connect(S.mdest);
+    if (!S.audioEl) {
+      S.audioEl = document.createElement('audio');
+      S.audioEl.setAttribute('playsinline', '');
+      S.audioEl.autoplay = true;
+      document.body.append(S.audioEl);
+    }
+    S.audioEl.srcObject = S.mdest.stream;
+    S.audioEl.play().catch(() => {});
+  } else {
+    if (S.audioEl) { S.audioEl.pause(); S.audioEl.srcObject = null; }
+    S.out.connect(ctx.destination);
+  }
+}
+async function micPause() {
+  if (S.micPaused || !S.stream) return;
+  S.micPaused = true;
+  try { S.src.disconnect(); } catch (e) {}
+  S.stream.getTracks().forEach((t) => t.stop());
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  log('Micrófono en pausa mientras suena el loop');
+}
+async function micResume() {
+  if (!S.micPaused || S.playing || !S.ctx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) {}
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({ audio: S.constraints });
+    S.src = S.ctx.createMediaStreamSource(S.stream);
+    S.src.connect(S.node);
+    S.micPaused = false;
+    log('Micrófono grabando de nuevo');
+  } catch (e) { toast('No pude volver a abrir el micrófono: ' + e.message, 'warn'); }
+}
+function testTone() {
+  if (!S.ctx) { toast('Primero tocá "Empezar a grabar".', 'warn'); return; }
+  if (S.audioEl && S.audioEl.paused) S.audioEl.play().catch(() => {});
+  if (S.outMode === 'pausemic') micPause();
+  const t = S.ctx.currentTime, o = S.ctx.createOscillator(), g = S.ctx.createGain();
+  o.frequency.value = 440;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.4, t + 0.02);
+  g.gain.setValueAtTime(0.4, t + 0.9); g.gain.linearRampToValueAtTime(0, t + 1);
+  o.connect(g).connect(S.out); o.start(t); o.stop(t + 1.05);
+  if (S.outMode === 'pausemic') setTimeout(micResume, 1200);
 }
 
 // ---------- Comandos ----------
@@ -420,7 +477,9 @@ async function start() {
     S.sr = S.ctx.sampleRate;
     if (S.ctx.state !== 'running') await S.ctx.resume();
     allocRing();
-    S.out = S.ctx.createGain(); S.out.connect(S.ctx.destination);
+    S.constraints = c;
+    S.out = S.ctx.createGain();
+    setupOutput();
     S.src = S.ctx.createMediaStreamSource(S.stream);
     S.sink = S.ctx.createGain(); S.sink.gain.value = 0; S.sink.connect(S.ctx.destination);
     let worklet = false;
@@ -462,6 +521,7 @@ async function restartInput() {
   stopPlayer(true);
   try { S.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
   try { await S.ctx.close(); } catch (e) {}
+  S.micPaused = false;
   S.ctx = null; S.loop = null; S.history = []; S.phraseRef = null; S.tempo = null;
   document.body.classList.remove('rec');
   await start();
@@ -742,6 +802,10 @@ function initUI() {
   snap.onchange = () => { S.snap = snap.checked; store.set('snap', S.snap); };
   const wake = $('#wakeword'); wake.checked = S.wake;
   wake.onchange = () => { S.wake = wake.checked; store.set('wake', S.wake); renderVoice(); };
+  const om = $('#outmode'); om.value = S.outMode;
+  om.onchange = () => { S.outMode = om.value; store.set('outMode', S.outMode); restartInput(); };
+  $('#testtone').onclick = testTone;
+  $('#testtone2').onclick = testTone;
   const aec = $('#aec'); aec.checked = S.aec;
   aec.onchange = () => { S.aec = aec.checked; store.set('aec', S.aec); restartInput(); };
   const xf = $('#xf'); xf.value = S.xfMs;
