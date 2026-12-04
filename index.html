@@ -97,7 +97,7 @@ body:not(.rec) .needrec{opacity:.5}
 
   <section id="intro" class="panel">
     <ol>
-      <li>Conectá el Spark Mini al celu por USB-C (o usá el micrófono del celu).</li>
+      <li>Conectá el iPhone al Spark por Bluetooth, como para escuchar música. El iPhone escucha tu guitarra con su micrófono y el loop sale por el Spark.</li>
       <li>Tocá <b>Empezar a grabar</b>: desde ahí graba todo, siempre.</li>
       <li>Cuando salga algo bueno, pedí <b>Repetí eso</b> con el botón, la voz o el pedal.</li>
     </ol>
@@ -175,6 +175,7 @@ body:not(.rec) .needrec{opacity:.5}
       <label class="f">Memoria (minutos)<select id="minutes"><option>1</option><option>3</option><option>5</option><option>10</option></select></label>
       <label class="f">Fundido en el corte (ms)<select id="xf"><option>5</option><option>10</option><option>20</option><option>40</option></select></label>
       <label class="chk"><input type="checkbox" id="snap"> “Repetí eso” ajusta a compases enteros</label>
+      <label class="chk"><input type="checkbox" id="aec"> Que el micrófono no grabe el loop que está sonando (prueba)</label>
       <label class="chk"><input type="checkbox" id="wakeword"> Pedir “looper” antes de cada comando de voz</label>
     </div>
     <p><button id="savebuf">Guardar toda la memoria como WAV</button></p>

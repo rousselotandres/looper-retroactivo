@@ -22,6 +22,7 @@ const S = {
   snap: store.get('snap', true),
   xfMs: store.get('xfMs', 10),
   wake: store.get('wake', false),
+  aec: store.get('aec', false),
   bpmManual: null, taps: [],
   tempo: null,
   loop: null, history: [], player: null, playGain: null, playing: false,
@@ -407,8 +408,7 @@ async function start() {
   if (S.ctx) return;
   $('#startbtn').disabled = true;
   try {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {}
-    const c = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
+    const c = { echoCancellation: S.aec, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
     if (S.deviceId) c.deviceId = { exact: S.deviceId };
     try { S.stream = await navigator.mediaDevices.getUserMedia({ audio: c }); }
     catch (e) {
@@ -742,6 +742,8 @@ function initUI() {
   snap.onchange = () => { S.snap = snap.checked; store.set('snap', S.snap); };
   const wake = $('#wakeword'); wake.checked = S.wake;
   wake.onchange = () => { S.wake = wake.checked; store.set('wake', S.wake); renderVoice(); };
+  const aec = $('#aec'); aec.checked = S.aec;
+  aec.onchange = () => { S.aec = aec.checked; store.set('aec', S.aec); restartInput(); };
   const xf = $('#xf'); xf.value = S.xfMs;
   xf.onchange = () => { S.xfMs = +xf.value; store.set('xfMs', S.xfMs); };
 
