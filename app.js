@@ -361,14 +361,13 @@ async function micPause() {
   S.micPaused = true;
   try { S.src.disconnect(); } catch (e) {}
   S.stream.getTracks().forEach((t) => t.stop());
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  setSession('playback');
   log('Micrófono en pausa mientras suena el loop');
 }
 async function micResume() {
   if (!S.micPaused || S.playing || !S.ctx) return;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) {}
   try {
-    S.stream = await navigator.mediaDevices.getUserMedia({ audio: S.constraints });
+    S.stream = await openMic(S.constraints);
     S.src = S.ctx.createMediaStreamSource(S.stream);
     S.src.connect(S.node);
     S.micPaused = false;
@@ -484,15 +483,26 @@ function saveBuffer() {
 }
 
 // ---------- Audio: arranque ----------
+// iPhone: si la sesión de audio quedó en "solo reproducir", el micrófono no abre. La volvemos a poner en modo grabar.
+function setSession(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) {} }
+async function openMic(constraints) {
+  setSession('auto');
+  try { return await navigator.mediaDevices.getUserMedia({ audio: constraints }); }
+  catch (e) {
+    setSession('play-and-record');
+    await new Promise((r) => setTimeout(r, 250));
+    return await navigator.mediaDevices.getUserMedia({ audio: constraints });
+  }
+}
 async function start() {
   if (S.ctx) return;
   $('#startbtn').disabled = true;
   try {
     const c = { echoCancellation: S.aec, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
     if (S.deviceId) c.deviceId = { exact: S.deviceId };
-    try { S.stream = await navigator.mediaDevices.getUserMedia({ audio: c }); }
+    try { S.stream = await openMic(c); }
     catch (e) {
-      if (S.deviceId) { delete c.deviceId; S.deviceId = ''; S.stream = await navigator.mediaDevices.getUserMedia({ audio: c }); }
+      if (S.deviceId) { delete c.deviceId; S.deviceId = ''; S.stream = await openMic(c); }
       else throw e;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -508,7 +518,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.9');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.10');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -763,7 +773,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.9',
+    'Versión: 0.10',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -916,7 +926,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.9').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.10').catch(() => {});
 }
 initUI();
 
