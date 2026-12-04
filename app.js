@@ -44,6 +44,7 @@ const COMMANDS = {
   play: 'Seguí',
   undo: 'Deshacé',
   save: 'Guardalo',
+  clear: 'Borrá todo',
 };
 const PEDAL_BUTTONS = [['I', 0x01], ['II', 0x02], ['A', 0x04], ['III', 0x08], ['IV', 0x10], ['B', 0x20]];
 const DEFAULT_MAP = { I: 'phrase', II: 'bars4', A: 'stop', III: 'prev', IV: 'undo', B: 'save' };
@@ -94,7 +95,7 @@ function pushSamples(x) {
   S.envPeak = pk; S.envCount = c;
   S.level = Math.max(lvl, S.level * 0.9);
 }
-const oldest = () => Math.max(0, S.written - S.ringLen + S.sr * 0.05);
+const oldest = () => Math.max(S.clearedAt || 0, S.written - S.ringLen + S.sr * 0.05);
 function extract(a, b) {
   a = Math.max(Math.floor(a), Math.ceil(oldest()));
   b = Math.min(Math.floor(b), S.written);
@@ -110,7 +111,7 @@ function extract(a, b) {
 function regions(endAbs, seconds) {
   const B = S.envBlock;
   const eB = Math.min(S.envWritten, Math.floor(endAbs / B));
-  const sB = Math.max(S.envWritten - S.envLen + 4, eB - Math.round(seconds * 100), 0);
+  const sB = Math.max(S.envWritten - S.envLen + 4, eB - Math.round(seconds * 100), Math.ceil((S.clearedAt || 0) / B), 0);
   const n = eB - sB;
   if (n < 20) return [];
   const v = new Float32Array(n);
@@ -404,6 +405,15 @@ function run(cmd, src) {
       if (!S.history.length) { toast('No hay un loop anterior.', 'warn'); return; }
       S.loop = S.history.pop(); playLoop(S.loop); log(src + ' · Deshacé → ' + S.loop.label); drawWave(true); return;
     case 'save': saveLoop(); log(src + ' · Guardalo'); return;
+    case 'clear':
+      stopPlayer(true);
+      S.loop = null; S.history = []; S.phraseRef = null; S.tempo = null;
+      S.clearedAt = S.written;
+      if (S.env) S.env.fill(0);
+      renderLoop(); renderTempo(); drawWave(true);
+      toast('Borrado. Tocá de nuevo cuando quieras.');
+      log(src + ' · Borrá todo');
+      return;
   }
   if (!sel) return;
   const loop = buildLoop(sel);
@@ -486,7 +496,7 @@ async function start() {
     let worklet = false;
     if (S.ctx.audioWorklet) {
       try {
-        await S.ctx.audioWorklet.addModule('worklet.js?v=0.5');
+        await S.ctx.audioWorklet.addModule('worklet.js?v=0.6');
         S.node = new AudioWorkletNode(S.ctx, 'rec', { numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { channel: S.channel } });
         S.node.port.onmessage = (e) => pushSamples(e.data);
         worklet = true;
@@ -523,7 +533,7 @@ async function restartInput() {
   try { S.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
   try { await S.ctx.close(); } catch (e) {}
   S.micPaused = false;
-  S.ctx = null; S.loop = null; S.history = []; S.phraseRef = null; S.tempo = null;
+  S.clearedAt = 0; S.ctx = null; S.loop = null; S.history = []; S.phraseRef = null; S.tempo = null;
   document.body.classList.remove('rec');
   await start();
 }
@@ -587,6 +597,7 @@ function parseVoice(raw) {
   if (/anterior|lo de antes|la otra/.test(t)) return 'prev';
   if (/deshac|volve|atras/.test(t)) return 'undo';
   if (/guarda|salva/.test(t)) return 'save';
+  if (/borra|limpia|de cero/.test(t)) return 'clear';
   if (/\b(para|pare|parar|stop|basta|corta|frena|silencio)\b/.test(t)) return 'stop';
   if (/segui|de nuevo/.test(t)) return 'play';
   if (/repet|repit|loop|eso|dale/.test(t)) return 'phrase';
@@ -700,7 +711,7 @@ function renderDiag() {
   const lat = ((S.ctx.baseLatency || 0) + (S.ctx.outputLatency || 0)) * 1000;
   const mb = (S.ringLen * 4 + S.envLen * 4) / 1048576;
   $('#diag').textContent = [
-    'Versión: 0.5',
+    'Versión: 0.6',
     'Entrada: ' + inputLabel(),
     'Frecuencia: ' + S.sr + ' Hz · canales de entrada: ' + (st.channelCount || '?'),
     'Latencia de salida aprox.: ' + (lat ? lat.toFixed(1) + ' ms' : 'sin dato'),
@@ -850,7 +861,7 @@ function initUI() {
   }
   window.addEventListener('resize', () => drawWave(true));
   drawWave(true);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.5').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=0.6').catch(() => {});
 }
 initUI();
 

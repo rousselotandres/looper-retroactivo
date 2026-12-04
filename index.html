@@ -74,6 +74,7 @@ label.f{display:grid;gap:4px;font-size:14px;color:var(--dim)}
 details{margin-top:14px}
 .sound{margin-top:14px}
 .test{background:var(--led);color:#06210f;border-color:var(--led);font-size:17px}
+.pads .wide{grid-column:1/-1;background:transparent;color:var(--dim)}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .seg button.sel{background:var(--acc);color:#1a0d04;border-color:var(--acc)}
 summary{cursor:pointer;font-weight:650;padding:6px 0}
@@ -95,7 +96,7 @@ body:not(.rec) .needrec{opacity:.5}
 <body>
 <div class="wrap">
   <header>
-    <h1>Looper retroactivo <small id="ver" style="font-size:14px;font-weight:600;color:var(--acc);letter-spacing:0">v0.5</small></h1>
+    <h1>Looper retroactivo <small id="ver" style="font-size:14px;font-weight:600;color:var(--acc);letter-spacing:0">v0.6</small></h1>
     <div class="status"><span class="dot"></span><span id="memtime">Sin grabar</span></div>
   </header>
 
@@ -142,6 +143,7 @@ body:not(.rec) .needrec{opacity:.5}
           <button data-cmd="undo">Deshacé</button>
           <button data-cmd="stop">Pará</button>
           <button data-cmd="save">Guardalo</button>
+          <button data-cmd="clear" class="wide">Borrar todo y empezar de cero</button>
         </div>
 
       </section>
@@ -165,7 +167,7 @@ body:not(.rec) .needrec{opacity:.5}
         <h2>Voz</h2>
         <div class="row"><button id="voicebtn">Activar voz</button><span class="sub" id="voicestate"></span></div>
         <p id="heard" class="sub"></p>
-        <p class="sub" style="margin:0">Decí: “repetí eso”, “la anterior”, “últimos cuatro compases”, “pará”, “seguí”, “deshacé”, “guardalo”.</p>
+        <p class="sub" style="margin:0">Decí: “repetí eso”, “la anterior”, “últimos cuatro compases”, “pará”, “seguí”, “deshacé”, “guardalo”, “borrá todo”.</p>
       </section>
 
       <section class="panel" style="margin-top:14px">
@@ -203,6 +205,6 @@ body:not(.rec) .needrec{opacity:.5}
   </details>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=0.5"></script>
+<script src="app.js?v=0.6"></script>
 </body>
 </html>
